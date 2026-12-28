@@ -1,0 +1,55 @@
+trigger:
+  branches:
+    include:
+      - master
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  terraformVersion: '1.11.4'
+  # Configure estes valores com a service connection e o Storage Account do estado remoto.
+  azureServiceConnection: 'sp-azuredevops'
+  tfstateStorageAccount: 'stdevopsfundamental'
+  tfstateContainer: 'tfstate'
+  tfstateKey: 'site.tfstate'
+
+steps:
+- checkout: self
+
+- bash: |
+    set -euo pipefail
+    version="$(terraformVersion)"
+    cd "$(Agent.TempDirectory)"
+    curl -fsSLO "https://releases.hashicorp.com/terraform/${version}/terraform_${version}_linux_amd64.zip"
+    curl -fsSLO "https://releases.hashicorp.com/terraform/${version}/terraform_${version}_SHA256SUMS"
+    grep "terraform_${version}_linux_amd64.zip$" "terraform_${version}_SHA256SUMS" | sha256sum --check
+    unzip -oq "terraform_${version}_linux_amd64.zip"
+    chmod +x terraform
+    echo "##vso[task.prependpath]$(Agent.TempDirectory)"
+  displayName: 'Instalar Terraform'
+
+- task: AzureCLI@2
+  displayName: 'Validar e aplicar infraestrutura'
+  inputs:
+    azureSubscription: '$(azureServiceConnection)'
+    addSpnToEnvironment: true
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      set -euo pipefail
+      export ARM_USE_AZUREAD=true
+      export ARM_CLIENT_ID="${servicePrincipalId}"
+      export ARM_TENANT_ID="${tenantId}"
+      export ARM_SUBSCRIPTION_ID="$(az account show --query id --output tsv)"
+      export ARM_CLIENT_SECRET="${servicePrincipalKey}"
+
+      terraform init \
+        -input=false \
+        -backend-config="use_azuread_auth=true" \
+        -backend-config="storage_account_name=$(tfstateStorageAccount)" \
+        -backend-config="container_name=$(tfstateContainer)" \
+        -backend-config="key=$(tfstateKey)"
+      terraform validate
+      terraform plan -input=false -lock-timeout=5m -out=tfplan
+      terraform apply -input=false -lock-timeout=5m -auto-approve tfplan
