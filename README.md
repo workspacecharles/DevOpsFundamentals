@@ -50,6 +50,12 @@ Arquivos do projeto no Azure Repos, na branch `master`.
 
 ![Repositório no Azure DevOps](assets/07-repo-devops.png)
 
+### 8. Execuções do pipeline
+
+Histórico de execuções na branch `master`: a primeira terminou com sucesso e as quatro seguintes falharam.
+
+![Histórico de execuções do pipeline](assets/08-pipelines.png)
+
 ## Pipeline do Azure DevOps
 
 O `azure-pipelines.yml` valida e aplica a infraestrutura ao executar na branch `master`. Antes de executar:
